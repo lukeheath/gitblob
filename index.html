@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitBlob</title>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+    }
+    </script>
+    <style>
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg: #060610;
+            --text: rgba(255, 255, 255, 0.85);
+            --text-dim: rgba(255, 255, 255, 0.4);
+            --accent: #6366f1;
+            --panel-bg: rgba(10, 10, 25, 0.7);
+            --panel-border: rgba(255, 255, 255, 0.08);
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* --- Panels --- */
+        .panel {
+            position: fixed;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 16px;
+            z-index: 10;
+        }
+
+        /* --- Top-left: Input --- */
+        #input-panel {
+            top: 24px;
+            left: 24px;
+            min-width: 320px;
+        }
+
+        #repo-form {
+            display: flex;
+            gap: 8px;
+        }
+
+        #repo-input {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 10px 14px;
+            color: var(--text);
+            font-size: 14px;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        #repo-input:focus {
+            border-color: var(--accent);
+        }
+
+        #repo-input::placeholder {
+            color: var(--text-dim);
+        }
+
+        #submit-btn {
+            background: var(--accent);
+            border: none;
+            border-radius: 8px;
+            padding: 10px 18px;
+            color: white;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        #submit-btn:hover {
+            opacity: 0.85;
+        }
+
+        /* --- Stats --- */
+        #repo-stats {
+            display: none;
+            margin-top: 12px;
+            font-size: 13px;
+        }
+
+        .stat-row {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 6px;
+        }
+
+        .stat-item {
+            color: var(--text-dim);
+        }
+
+        .lang-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 12px;
+        }
+
+        .lang-item {
+            font-weight: 500;
+        }
+
+        /* --- Loading / Error --- */
+        #loading {
+            display: none;
+            margin-top: 10px;
+            font-size: 13px;
+            color: var(--text-dim);
+        }
+
+        #loading::after {
+            content: '';
+            animation: dots 1.5s steps(3, end) infinite;
+        }
+
+        @keyframes dots {
+            0% { content: ''; }
+            33% { content: '.'; }
+            66% { content: '..'; }
+            100% { content: '...'; }
+        }
+
+        #error-msg {
+            display: none;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #f87171;
+        }
+
+        /* --- Bottom-left: Event Feed --- */
+        #feed-panel {
+            bottom: 24px;
+            left: 24px;
+            width: 360px;
+            max-height: 300px;
+        }
+
+        #feed-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-dim);
+            margin-bottom: 8px;
+        }
+
+        #event-feed {
+            overflow-y: auto;
+            max-height: 250px;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255,255,255,0.1) transparent;
+        }
+
+        .feed-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 0;
+            font-size: 13px;
+            opacity: 0;
+            transform: translateY(8px);
+            transition: opacity 0.4s, transform 0.4s;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+
+        .feed-item.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .feed-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .feed-text {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .feed-text b {
+            color: var(--text);
+            font-weight: 600;
+        }
+
+        .feed-time {
+            font-size: 11px;
+            color: var(--text-dim);
+            flex-shrink: 0;
+        }
+
+        /* --- Top-right: Info --- */
+        #info-panel {
+            top: 24px;
+            right: 24px;
+            font-size: 12px;
+            padding: 10px 14px;
+        }
+
+        #rate-limit {
+            color: var(--text-dim);
+        }
+
+        /* --- Bottom-right: Branding --- */
+        #branding {
+            position: fixed;
+            bottom: 28px;
+            right: 64px;
+            font-size: 11px;
+            color: var(--text-dim);
+            opacity: 0.5;
+            z-index: 10;
+        }
+
+        /* --- Idle prompt --- */
+        #idle-prompt {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, 40px);
+            text-align: center;
+            color: var(--text-dim);
+            font-size: 15px;
+            z-index: 5;
+            pointer-events: none;
+            transition: opacity 0.8s;
+        }
+
+        #idle-prompt.hidden {
+            opacity: 0;
+        }
+
+        /* --- UI Toggle (screensaver mode) --- */
+        #ui-toggle {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 20;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: rgba(255, 255, 255, 0.3);
+            font-size: 14px;
+            transition: opacity 0.3s, color 0.3s;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        #ui-toggle:hover {
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        .ui-hidden .panel,
+        .ui-hidden #branding,
+        .ui-hidden #idle-prompt {
+            opacity: 0 !important;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+
+        .panel, #branding, #idle-prompt {
+            transition: opacity 0.5s ease;
+        }
+
+        .ui-hidden #ui-toggle {
+            opacity: 0.15;
+        }
+
+        .ui-hidden #ui-toggle:hover {
+            opacity: 1;
+        }
+
+        /* --- Responsive --- */
+        @media (max-width: 640px) {
+            #input-panel { left: 12px; right: 12px; min-width: auto; top: 12px; }
+            #feed-panel { left: 12px; right: 12px; width: auto; bottom: 12px; }
+            #info-panel { right: 12px; top: 12px; display: none; }
+            #branding { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<!-- Input panel -->
+<div class="panel" id="input-panel">
+    <form id="repo-form">
+        <input type="text" id="repo-input" placeholder="owner/repo or GitHub URL" autocomplete="off" spellcheck="false">
+        <button type="submit" id="submit-btn">Go</button>
+    </form>
+    <div id="repo-stats"></div>
+    <div id="loading">Loading</div>
+    <div id="error-msg"></div>
+</div>
+
+<!-- Event feed -->
+<div class="panel" id="feed-panel">
+    <div id="feed-label">Activity</div>
+    <div id="event-feed"></div>
+</div>
+
+<!-- Info -->
+<div class="panel" id="info-panel">
+    <span id="rate-limit"></span>
+</div>
+
+<!-- Branding -->
+<div id="branding">GitBlob</div>
+
+<!-- UI toggle (screensaver mode) -->
+<button id="ui-toggle" title="Toggle UI">&#9678;</button>
+
+<!-- Idle prompt -->
+<div id="idle-prompt">Enter a public GitHub repo to visualize</div>
+
+<script type="module" src="./js/main.js"></script>
+
+</body>
+</html>
